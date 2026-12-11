@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RESERVACIONES LANEGRA</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --dorado:#ffd75e; --fondo:#101014; --card:#1a1a21; --borde:#2c2c38; --txt:#f2f2f5; --mut:#a7a7b5; --verde:#57d977; --rojo:#ff6b6b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--fondo); color:var(--txt); font-family:-apple-system,'Segoe UI',Roboto,sans-serif; padding:14px; max-width:640px; margin:0 auto; }
+  .logos { display:flex; align-items:center; justify-content:center; gap:14px; margin:6px 0 2px; }
+  .logos img.cerv { height:64px; }
+  .logos img.live { height:44px; }
+  .divisor { width:2px; height:56px; background:#fff; opacity:.85; }
+  h1 { text-align:center; font-size:24px; letter-spacing:2px; margin:8px 0 2px; }
+  .sub { text-align:center; color:var(--mut); font-size:13px; margin-bottom:14px; }
+  .card { background:var(--card); border:1px solid var(--borde); border-radius:14px; padding:14px; margin-bottom:14px; }
+  .card h2 { font-size:15px; letter-spacing:1px; color:var(--dorado); margin-bottom:10px; }
+  label { display:block; font-size:12px; color:var(--mut); margin-bottom:4px; }
+  input, select, textarea { width:100%; background:#121218; border:1px solid var(--borde); border-radius:9px; color:var(--txt); padding:10px; font-size:15px; }
+  .fila { display:flex; gap:10px; } .fila > div { flex:1; }
+  button { border:none; border-radius:10px; padding:12px; font-size:15px; font-weight:700; cursor:pointer; width:100%; }
+  .btn-dorado { background:var(--dorado); color:#191900; }
+  .btn-gris { background:#26262f; color:var(--txt); }
+  .suc-toggle { display:flex; gap:10px; margin-bottom:14px; }
+  .suc-toggle button { background:#26262f; color:var(--mut); }
+  .suc-toggle button.activo { background:var(--dorado); color:#191900; }
+  .dia-head { font-size:15px; font-weight:800; margin:16px 0 8px; color:var(--txt); }
+  .dia-head .hoy { background:var(--dorado); color:#191900; font-size:11px; padding:2px 8px; border-radius:20px; margin-left:8px; vertical-align:2px; }
+  .dia-head .resumen { display:block; font-size:12px; color:var(--mut); font-weight:400; margin-top:2px; }
+  .item { display:flex; gap:10px; align-items:flex-start; background:#141419; border:1px solid var(--borde); border-radius:11px; padding:10px 12px; margin-bottom:8px; }
+  .item .hora { font-size:17px; font-weight:800; color:var(--dorado); min-width:64px; }
+  .item .info { flex:1; }
+  .item .nombre { font-size:16px; font-weight:700; }
+  .item .det { font-size:13px; color:var(--mut); margin-top:2px; }
+  .item.llego { opacity:.55; }
+  .item.llego .nombre { text-decoration:line-through; }
+  .estado { width:auto; padding:7px 10px; font-size:12px; background:#26262f; color:var(--mut); white-space:nowrap; }
+  .estado.ok { background:#173d21; color:var(--verde); }
+  .del { width:auto; background:transparent; color:var(--rojo); font-size:17px; padding:4px 6px; }
+  .vacio { color:var(--mut); font-size:14px; padding:10px 0; }
+  .banda { width:100%; height:14px; object-fit:cover; border-radius:6px; margin-top:10px; display:block; }
+  .oculto { display:none !important; }
+  .suc-hero { text-align:center; font-size:19px; font-weight:800; letter-spacing:1px; margin:4px 0 10px; }
+</style>
+</head>
+<body>
+
+<div id="vista-login">
+  <div class="logos">
+    <img class="cerv" src="logo_cerveceria_blanco.png" alt="LANEGRA Cervecería">
+    <div class="divisor"></div>
+    <img class="live" src="logo_live_blanco.png" alt="LANEGRA Live">
+  </div>
+  <h1>RESERVACIONES</h1>
+  <div class="sub">Acceso del personal — solo con usuario y contraseña</div>
+  <div class="card">
+    <div style="margin-bottom:10px;"><label>Correo</label><input id="li-email" type="email" autocomplete="username"></div>
+    <div style="margin-bottom:12px;"><label>Contraseña</label><input id="li-pass" type="password" autocomplete="current-password"></div>
+    <button class="btn-dorado" id="btn-login">ENTRAR</button>
+    <div id="li-error" style="color:var(--rojo); font-size:13px; margin-top:8px;"></div>
+  </div>
+</div>
+
+<div id="vista-app" class="oculto">
+  <div class="logos">
+    <img class="cerv" src="logo_cerveceria_blanco.png" alt="LANEGRA Cervecería">
+    <div class="divisor"></div>
+    <img class="live" src="logo_live_blanco.png" alt="LANEGRA Live">
+  </div>
+  <h1>RESERVACIONES</h1>
+  <div class="sub" id="app-sub">Panel del personal</div>
+
+  <div id="bloque-admin">
+    <div class="suc-toggle">
+      <button id="f-cerv" class="activo">🍺 CERVECERÍA</button>
+      <button id="f-live">🎤 LIVE</button>
+    </div>
+
+    <div class="card">
+      <h2>➕ NUEVA RESERVACIÓN</h2>
+      <div class="fila">
+        <div><label>Fecha</label><input id="r-fecha" type="date"></div>
+        <div><label>Hora</label><input id="r-hora" type="time"></div>
+      </div>
+      <div style="margin-top:10px;"><label>Nombre</label><input id="r-nombre" type="text" placeholder="Nombre de quien reserva"></div>
+      <div class="fila" style="margin-top:10px;">
+        <div><label>Personas</label><input id="r-personas" type="number" min="1" placeholder="2"></div>
+        <div><label>Teléfono (opcional)</label><input id="r-telefono" type="tel" placeholder="354 ..."></div>
+      </div>
+      <div style="margin-top:10px;"><label>Nota (opcional)</label><input id="r-nota" type="text" placeholder="Cumpleaños, mesa junto a..."></div>
+      <button class="btn-dorado" id="btn-add" style="margin-top:12px;">AGREGAR RESERVACIÓN</button>
+      <div id="r-msg" style="font-size:13px; margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div id="lista"></div>
+
+  <div id="bloque-salir" style="text-align:center; margin:18px 0;">
+    <a href="#" id="btn-salir" style="color:var(--mut); font-size:13px;">Cerrar sesión</a>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://fhcpiydgsdsjvlrfvisg.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZoY3BpeWRnc2RzanZscmZ2aXNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MDU3NjUsImV4cCI6MjExMjI4MTc2NX0.XDNX4A5xUuX-vscMJTUelJYgxkQtBNk0XfZbbiqb_Fw';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const hoy = () => ymd(new Date());
+function fechaBonita(f) { const d = new Date(f + 'T12:00:00'); return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]; }
+function horaBonita(h) { if (!h) return '—'; const [H, M] = h.split(':'); let hh = parseInt(H, 10); const ap = hh >= 12 ? 'pm' : 'am'; hh = hh % 12 || 12; return hh + ':' + M + ' ' + ap; }
+
+const params = new URLSearchParams(location.search);
+const sParam = (params.get('s') || '').toLowerCase();
+const MODO_PUBLICO = sParam === 'cerveceria' || sParam === 'live';
+let sucursal = sParam === 'live' ? 'Live' : 'Cervecería';
+
+async function cargar() {
+  const desde = hoy();
+  const hastaD = new Date(); hastaD.setDate(hastaD.getDate() + 14);
+  const { data } = await sb.from('reservaciones').select('*').eq('sucursal', sucursal).gte('fecha', desde).lte('fecha', ymd(hastaD)).order('fecha', { ascending: true }).order('hora', { ascending: true }).order('created_at', { ascending: true });
+  render(data || []);
+}
+function render(rows) {
+  const cont = $('lista');
+  if (!rows.length) { cont.innerHTML = '<div class="vacio">Sin reservaciones próximas en ' + sucursal + '.</div>'; return; }
+  const grupos = {};
+  rows.forEach(r => { (grupos[r.fecha] = grupos[r.fecha] || []).push(r); });
+  cont.innerHTML = Object.keys(grupos).sort().map(f => {
+    const items = grupos[f];
+    const tot = items.reduce((a, r) => a + (Number(r.personas) || 0), 0);
+    const head = '<div class="dia-head">' + fechaBonita(f).toUpperCase() + (f === hoy() ? '<span class="hoy">HOY</span>' : '') + '<span class="resumen">' + items.length + ' reservación' + (items.length === 1 ? '' : 'es') + ' · ' + tot + ' personas</span></div>';
+    return head + items.map(r =>
+      '<div class="item' + (r.estado === 'llego' ? ' llego' : '') + '">' +
+      '<div class="hora">' + horaBonita(r.hora) + '</div>' +
+      '<div class="info"><div class="nombre">' + r.nombre + '</div>' +
+      '<div class="det">👥 ' + (r.personas || '—') + ' personas' + (!MODO_PUBLICO && r.telefono ? ' · 📞 ' + r.telefono : '') + (r.nota ? ' · ' + r.nota : '') + '</div></div>' +
+      (!MODO_PUBLICO ? '<button class="estado' + (r.estado === 'llego' ? ' ok' : '') + '" onclick="toggleEstado(' + r.id + ', \'' + r.estado + '\')">' + (r.estado === 'llego' ? '✅ Llegó' : '⏳ Pendiente') + '</button><button class="del" onclick="borrarRes(' + r.id + ')">✕</button>' : '') +
+      '</div>').join('');
+  }).join('');
+}
+async function toggleEstado(id, est) {
+  await sb.from('reservaciones').update({ estado: est === 'llego' ? 'pendiente' : 'llego' }).eq('id', id);
+  cargar();
+}
+async function borrarRes(id) {
+  if (!confirm('¿Borrar esta reservación?')) return;
+  await sb.from('reservaciones').delete().eq('id', id);
+  cargar();
+}
+async function agregar() {
+  const nombre = $('r-nombre').value.trim();
+  if (!nombre) { $('r-msg').textContent = 'Falta el nombre.'; $('r-msg').style.color = 'var(--rojo)'; return; }
+  const { error } = await sb.from('reservaciones').insert({
+    sucursal, fecha: $('r-fecha').value || hoy(), hora: $('r-hora').value || null,
+    nombre, personas: Number($('r-personas').value) || null,
+    telefono: $('r-telefono').value.trim() || null, nota: $('r-nota').value.trim() || null
+  });
+  if (error) { $('r-msg').textContent = 'Error: ' + error.message; $('r-msg').style.color = 'var(--rojo)'; return; }
+  $('r-nombre').value = ''; $('r-personas').value = ''; $('r-telefono').value = ''; $('r-nota').value = '';
+  $('r-msg').textContent = '✅ Reservación agregada.'; $('r-msg').style.color = 'var(--verde)';
+  cargar();
+}
+
+if (MODO_PUBLICO) {
+  $('vista-login').classList.add('oculto');
+  $('vista-app').classList.remove('oculto');
+  $('bloque-admin').classList.add('oculto');
+  $('bloque-salir').classList.add('oculto');
+  $('app-sub').innerHTML = '<div class="suc-hero">' + (sucursal === 'Live' ? '🎤 LANEGRA LIVE' : '🍺 LANEGRA CERVECERÍA') + '</div>Lista de reservaciones';
+  cargar();
+  setInterval(cargar, 30000);
+} else {
+  $('r-fecha').value = hoy();
+  $('btn-login').onclick = async () => {
+    const { error } = await sb.auth.signInWithPassword({ email: $('li-email').value.trim(), password: $('li-pass').value });
+    if (error) { $('li-error').textContent = 'No se pudo entrar: revisa correo y contraseña.'; return; }
+    entrar();
+  };
+  $('btn-salir').onclick = async (e) => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+  $('btn-add').onclick = agregar;
+  $('f-cerv').onclick = () => { sucursal = 'Cervecería'; $('f-cerv').classList.add('activo'); $('f-live').classList.remove('activo'); cargar(); };
+  $('f-live').onclick = () => { sucursal = 'Live'; $('f-live').classList.add('activo'); $('f-cerv').classList.remove('activo'); cargar(); };
+  function entrar() { $('vista-login').classList.add('oculto'); $('vista-app').classList.remove('oculto'); cargar(); }
+  sb.auth.getSession().then(({ data }) => { if (data.session) entrar(); });
+}
+</script>
+</body>
+</html>
