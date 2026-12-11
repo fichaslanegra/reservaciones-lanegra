@@ -154,6 +154,7 @@ async function cargar() {
   const desde = hoy();
   const hastaD = new Date(); hastaD.setDate(hastaD.getDate() + 14);
   const { data } = await sb.from('reservaciones').select('*').eq('sucursal', sucursal).gte('fecha', desde).lte('fecha', ymd(hastaD)).order('fecha', { ascending: true }).order('hora', { ascending: true }).order('created_at', { ascending: true });
+  window._reservas = data || [];
   render(data || []);
 }
 function render(rows) {
@@ -172,7 +173,7 @@ function render(rows) {
       '<div class="det">👥 ' + (r.personas || '—') + ' personas' + (!MODO_PUBLICO && r.telefono ? ' · 📞 ' + r.telefono : '') + (r.nota ? ' · ' + r.nota : '') + '</div>' +
       '<div class="det">' + (r.mesa ? '🪑 Mesa <b>' + r.mesa + '</b>' + (r.mesa_por ? ' · la puso ' + r.mesa_por : '') : '🪑 Sin mesa asignada') + '</div></div>' +
       '<button class="estado" onclick="asignarMesa(' + r.id + ')">🪑 Mesa</button>' +
-      (!MODO_PUBLICO ? '<button class="estado' + (r.estado === 'llego' ? ' ok' : '') + '" onclick="toggleEstado(' + r.id + ', \'' + r.estado + '\')">' + (r.estado === 'llego' ? '✅ Llegó' : '⏳ Pendiente') + '</button><button class="del" onclick="borrarRes(' + r.id + ')">✕</button>' : '') +
+      (!MODO_PUBLICO ? '<button class="estado' + (r.estado === 'llego' ? ' ok' : '') + '" onclick="toggleEstado(' + r.id + ', \'' + r.estado + '\')">' + (r.estado === 'llego' ? '✅ Llegó' : '⏳ Pendiente') + '</button><button class="estado" onclick="editarRes(' + r.id + ')">✏️</button><button class="del" onclick="borrarRes(' + r.id + ')">✕</button>' : '') +
       '</div>').join('');
   }).join('');
 }
@@ -196,17 +197,40 @@ async function borrarRes(id) {
   await sb.from('reservaciones').delete().eq('id', id);
   cargar();
 }
+let editandoId = null;
+function editarRes(id) {
+  const r = (window._reservas || []).find(x => x.id === id);
+  if (!r) return;
+  editandoId = id;
+  $('r-fecha').value = r.fecha || hoy();
+  $('r-hora').value = r.hora || '';
+  $('r-nombre').value = r.nombre || '';
+  $('r-personas').value = r.personas || '';
+  $('r-telefono').value = r.telefono || '';
+  $('r-nota').value = r.nota || '';
+  $('btn-add').textContent = '💾 GUARDAR CAMBIOS';
+  $('r-msg').textContent = '✏️ Editando a ' + r.nombre + ' — corrige y guarda. Para cancelar, vuelve a tocar ✏️ en otra o recarga la página.';
+  $('r-msg').style.color = 'var(--dorado)';
+  $('r-nombre').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 async function agregar() {
   const nombre = $('r-nombre').value.trim();
   if (!nombre) { $('r-msg').textContent = 'Falta el nombre.'; $('r-msg').style.color = 'var(--rojo)'; return; }
-  const { error } = await sb.from('reservaciones').insert({
+  const datos = {
     sucursal, fecha: $('r-fecha').value || hoy(), hora: $('r-hora').value || null,
     nombre, personas: Number($('r-personas').value) || null,
     telefono: $('r-telefono').value.trim() || null, nota: $('r-nota').value.trim() || null
-  });
+  };
+  const { error } = editandoId
+    ? await sb.from('reservaciones').update(datos).eq('id', editandoId)
+    : await sb.from('reservaciones').insert(datos);
   if (error) { $('r-msg').textContent = 'Error: ' + error.message; $('r-msg').style.color = 'var(--rojo)'; return; }
-  $('r-nombre').value = ''; $('r-personas').value = ''; $('r-telefono').value = ''; $('r-nota').value = '';
-  $('r-msg').textContent = '✅ Reservación agregada.'; $('r-msg').style.color = 'var(--verde)';
+  const eraEdicion = !!editandoId;
+  editandoId = null;
+  $('btn-add').textContent = 'AGREGAR RESERVACIÓN';
+  $('r-nombre').value = ''; $('r-personas').value = ''; $('r-telefono').value = ''; $('r-nota').value = ''; $('r-hora').value = '';
+  $('r-msg').textContent = eraEdicion ? '✅ Cambios guardados.' : '✅ Reservación agregada.';
+  $('r-msg').style.color = 'var(--verde)';
   cargar();
 }
 
