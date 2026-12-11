@@ -169,10 +169,23 @@ function render(rows) {
       '<div class="item' + (r.estado === 'llego' ? ' llego' : '') + '">' +
       '<div class="hora">' + horaBonita(r.hora) + '</div>' +
       '<div class="info"><div class="nombre">' + r.nombre + '</div>' +
-      '<div class="det">👥 ' + (r.personas || '—') + ' personas' + (!MODO_PUBLICO && r.telefono ? ' · 📞 ' + r.telefono : '') + (r.nota ? ' · ' + r.nota : '') + '</div></div>' +
+      '<div class="det">👥 ' + (r.personas || '—') + ' personas' + (!MODO_PUBLICO && r.telefono ? ' · 📞 ' + r.telefono : '') + (r.nota ? ' · ' + r.nota : '') + '</div>' +
+      '<div class="det">' + (r.mesa ? '🪑 Mesa <b>' + r.mesa + '</b>' + (r.mesa_por ? ' · la puso ' + r.mesa_por : '') : '🪑 Sin mesa asignada') + '</div></div>' +
+      '<button class="estado" onclick="asignarMesa(' + r.id + ')">🪑 Mesa</button>' +
       (!MODO_PUBLICO ? '<button class="estado' + (r.estado === 'llego' ? ' ok' : '') + '" onclick="toggleEstado(' + r.id + ', \'' + r.estado + '\')">' + (r.estado === 'llego' ? '✅ Llegó' : '⏳ Pendiente') + '</button><button class="del" onclick="borrarRes(' + r.id + ')">✕</button>' : '') +
       '</div>').join('');
   }).join('');
+}
+async function asignarMesa(id) {
+  const mesa = prompt('¿En qué mesa va esta reservación?');
+  if (!mesa || !mesa.trim()) return;
+  if (MODO_PUBLICO) {
+    const { data, error } = await sb.rpc('asignar_mesa_reserva', { p_id: id, p_sucursal: sucursal, p_pin: gatePin, p_mesa: mesa.trim() });
+    if (error || !data) { alert('No se pudo asignar la mesa. Vuelve a entrar con tu PIN.'); return; }
+  } else {
+    await sb.from('reservaciones').update({ mesa: mesa.trim(), mesa_por: 'Emmanuel' }).eq('id', id);
+  }
+  cargar();
 }
 async function toggleEstado(id, est) {
   await sb.from('reservaciones').update({ estado: est === 'llego' ? 'pendiente' : 'llego' }).eq('id', id);
@@ -205,6 +218,7 @@ function distanciaM(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 let gateToken = null;
+let gatePin = null;
 function gateError(txt) { const m = $('gate-msg'); m.textContent = txt; m.style.color = 'var(--rojo)'; }
 function verificarUbicacion() {
   if (!navigator.geolocation) { gateError('Este celular no puede compartir ubicación.'); return; }
@@ -227,6 +241,7 @@ async function verificarPin() {
   if (!pin) { gateError('Escribe tu PIN.'); return; }
   const { data, error } = await sb.rpc('validar_pin_reservas', { p_sucursal: sucursal, p_pin: pin });
   if (error || !data) { gateError('PIN incorrecto o no activo. Pide al encargado que revise tu PIN.'); return; }
+  gatePin = pin;
   gateToken = 't' + Date.now() + Math.random().toString(36).slice(2, 9);
   await sb.from('reservas_vistas').insert({ sucursal, nombre: data, token: gateToken });
   $('bloque-gate').classList.add('oculto');
