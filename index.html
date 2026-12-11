@@ -233,6 +233,13 @@ async function verificarPin() {
   cargar();
   setInterval(cargar, 30000);
   setInterval(async () => { if (gateToken) await sb.from('reservas_vistas').update({ ultimo_ping: new Date().toISOString() }).eq('token', gateToken); }, 30000);
+  setInterval(() => {
+    if (!gateToken || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(pos => {
+      const c = COORDS[sucursal];
+      if (distanciaM(pos.coords.latitude, pos.coords.longitude, c.lat, c.lon) > RADIO_M) location.reload();
+    }, () => {}, { enableHighAccuracy: true, timeout: 15000 });
+  }, 60000);
 }
 
 async function cargarGestion() {
