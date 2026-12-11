@@ -98,12 +98,14 @@
   <div id="bloque-gate" class="oculto">
     <div class="card">
       <h2>🔒 ACCESO DEL PERSONAL</h2>
-      <p style="font-size:14px; color:var(--mut); margin-bottom:12px;">Para ver las reservaciones debes estar <b style="color:var(--txt)">en la sucursal</b> y escribir tu PIN personal.</p>
-      <button class="btn-dorado" id="btn-ubicacion">📍 VERIFICAR MI UBICACIÓN</button>
-      <div id="gate-paso2" class="oculto" style="margin-top:14px;">
+      <p style="font-size:14px; color:var(--mut); margin-bottom:12px;">Para ver las reservaciones escribe tu PIN personal y debes estar <b style="color:var(--txt)">en la sucursal</b>.</p>
+      <div id="gate-paso1">
         <label>Tu PIN personal</label>
         <input id="gate-pin" type="password" inputmode="numeric" placeholder="••••" style="text-align:center; font-size:22px; letter-spacing:6px;">
-        <button class="btn-dorado" id="btn-pin" style="margin-top:10px;">VER RESERVACIONES</button>
+        <button class="btn-dorado" id="btn-pin" style="margin-top:10px;">ENTRAR</button>
+      </div>
+      <div id="gate-paso2" class="oculto" style="margin-top:14px;">
+        <button class="btn-dorado" id="btn-ubicacion">📍 VERIFICAR MI UBICACIÓN</button>
       </div>
       <div id="gate-msg" style="font-size:13px; margin-top:10px;"></div>
     </div>
@@ -117,6 +119,7 @@
         <div style="flex:2;"><label>Nombre del empleado</label><input id="pin-nombre" type="text" placeholder="Ej. Kevin"></div>
         <div><label>PIN (4 dígitos)</label><input id="pin-pin" type="text" inputmode="numeric" maxlength="6" placeholder="1234"></div>
       </div>
+      <label style="display:flex; gap:8px; align-items:center; margin-top:10px; font-size:14px;"><input type="checkbox" id="pin-dueno" style="width:auto;"> 👑 Es dueño (entra sin estar en el local)</label>
       <button class="btn-gris" id="btn-pin-add" style="margin-top:10px;">➕ AGREGAR PIN</button>
       <div id="pin-msg" style="font-size:13px; margin-top:8px;"></div>
     </div>
@@ -244,35 +247,26 @@ function distanciaM(lat1, lon1, lat2, lon2) {
 let gateToken = null;
 let gatePin = null;
 function gateError(txt) { const m = $('gate-msg'); m.textContent = txt; m.style.color = 'var(--rojo)'; }
+let gateNombre = null;
+let gateEsDueno = false;
 function verificarUbicacion() {
   if (!navigator.geolocation) { gateError('Este celular no puede compartir ubicación.'); return; }
   $('gate-msg').textContent = 'Obteniendo tu ubicación…'; $('gate-msg').style.color = 'var(--mut)';
   navigator.geolocation.getCurrentPosition(pos => {
     const c = COORDS[sucursal];
     const dist = distanciaM(pos.coords.latitude, pos.coords.longitude, c.lat, c.lon);
-    if (dist <= RADIO_M) {
-      $('gate-msg').textContent = '✅ Estás en la sucursal. Ahora escribe tu PIN.';
-      $('gate-msg').style.color = 'var(--verde)';
-      $('btn-ubicacion').classList.add('oculto');
-      $('gate-paso2').classList.remove('oculto');
-    } else {
-      gateError('📍 Estás a ' + Math.round(dist) + ' m de la sucursal. La lista solo se puede ver estando en el local.');
-    }
+    if (dist <= RADIO_M) entrarVista();
+    else gateError('📍 Estás a ' + Math.round(dist) + ' m de la sucursal. La lista solo se puede ver estando en el local.');
   }, () => gateError('No se pudo obtener tu ubicación. Activa la ubicación y permite el acceso.'), { enableHighAccuracy: true, timeout: 15000 });
 }
-async function verificarPin() {
-  const pin = $('gate-pin').value.trim();
-  if (!pin) { gateError('Escribe tu PIN.'); return; }
-  const { data, error } = await sb.rpc('validar_pin_reservas', { p_sucursal: sucursal, p_pin: pin });
-  if (error || !data) { gateError('PIN incorrecto o no activo. Pide al encargado que revise tu PIN.'); return; }
-  gatePin = pin;
+async function entrarVista() {
   gateToken = 't' + Date.now() + Math.random().toString(36).slice(2, 9);
-  await sb.from('reservas_vistas').insert({ sucursal, nombre: data, token: gateToken });
+  await sb.from('reservas_vistas').insert({ sucursal, nombre: gateNombre, token: gateToken });
   $('bloque-gate').classList.add('oculto');
   cargar();
   setInterval(cargar, 30000);
   setInterval(async () => { if (gateToken) await sb.from('reservas_vistas').update({ ultimo_ping: new Date().toISOString() }).eq('token', gateToken); }, 30000);
-  setInterval(() => {
+  if (!gateEsDueno) setInterval(() => {
     if (!gateToken || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(pos => {
       const c = COORDS[sucursal];
@@ -280,11 +274,24 @@ async function verificarPin() {
     }, () => {}, { enableHighAccuracy: true, timeout: 15000 });
   }, 60000);
 }
+async function verificarPin() {
+  const pin = $('gate-pin').value.trim();
+  if (!pin) { gateError('Escribe tu PIN.'); return; }
+  const { data, error } = await sb.rpc('validar_acceso_reservas', { p_sucursal: sucursal, p_pin: pin });
+  const row = data && data[0];
+  if (error || !row) { gateError('PIN incorrecto o no activo. Pide al encargado que revise tu PIN.'); return; }
+  gatePin = pin; gateNombre = row.nombre; gateEsDueno = !!row.es_dueno;
+  if (gateEsDueno) { entrarVista(); return; }
+  $('gate-msg').textContent = '✅ PIN correcto. Ahora verifica que estás en la sucursal.';
+  $('gate-msg').style.color = 'var(--verde)';
+  $('gate-paso1').classList.add('oculto');
+  $('gate-paso2').classList.remove('oculto');
+}
 
 async function cargarGestion() {
   const { data: pines } = await sb.from('reservas_pines').select('*').eq('sucursal', sucursal).order('nombre');
   $('pines-lista').innerHTML = (pines && pines.length) ? pines.map(p =>
-    '<div class="item"><div class="info"><div class="nombre" style="font-size:15px;">' + p.nombre + '</div><div class="det">PIN ' + p.pin + (p.activo ? '' : ' · INACTIVO') + '</div></div>' +
+    '<div class="item"><div class="info"><div class="nombre" style="font-size:15px;">' + p.nombre + (p.es_dueno ? ' 👑' : '') + '</div><div class="det">PIN ' + p.pin + (p.activo ? '' : ' · INACTIVO') + '</div></div>' +
     '<button class="estado' + (p.activo ? ' ok' : '') + '" onclick="togglePin(' + p.id + ', ' + p.activo + ')">' + (p.activo ? 'Activo' : 'Inactivo') + '</button>' +
     '<button class="del" onclick="borrarPin(' + p.id + ')">✕</button></div>').join('')
     : '<div class="vacio">Sin PINes registrados en ' + sucursal + '.</div>';
@@ -301,9 +308,9 @@ async function borrarPin(id) { if (!confirm('¿Borrar este PIN? Esa persona ya n
 async function agregarPin() {
   const nombre = $('pin-nombre').value.trim(), pin = $('pin-pin').value.trim();
   if (!nombre || !pin) { $('pin-msg').textContent = 'Falta nombre o PIN.'; $('pin-msg').style.color = 'var(--rojo)'; return; }
-  const { error } = await sb.from('reservas_pines').insert({ sucursal, nombre, pin });
+  const { error } = await sb.from('reservas_pines').insert({ sucursal, nombre, pin, es_dueno: $('pin-dueno').checked });
   if (error) { $('pin-msg').textContent = 'Error: ' + error.message; $('pin-msg').style.color = 'var(--rojo)'; return; }
-  $('pin-nombre').value = ''; $('pin-pin').value = '';
+  $('pin-nombre').value = ''; $('pin-pin').value = ''; $('pin-dueno').checked = false;
   $('pin-msg').textContent = '✅ PIN agregado.'; $('pin-msg').style.color = 'var(--verde)';
   cargarGestion();
 }
