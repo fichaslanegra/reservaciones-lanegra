@@ -179,7 +179,8 @@ function render(rows) {
       '<div class="hora">' + horaBonita(r.hora) + '</div>' +
       '<div class="info"><div class="nombre">' + r.nombre + '</div>' +
       '<div class="det">👥 ' + (r.personas || '—') + ' personas' + (!MODO_PUBLICO && r.telefono ? ' · 📞 ' + r.telefono : '') + (r.nota ? ' · ' + r.nota : '') + '</div>' +
-      '<div class="det">' + (r.mesa ? '🪑 Mesa <b>' + r.mesa + '</b>' + (r.mesa_por ? ' · la puso ' + r.mesa_por : '') : '🪑 Sin mesa asignada') + '</div></div>' +
+      '<div class="det">' + (r.mesa ? '🪑 Mesa <b>' + r.mesa + '</b>' + (r.mesa_por ? ' · la puso ' + r.mesa_por : '') : '🪑 Sin mesa asignada') + '</div>' +
+      (r.foto_url ? '<div style="margin-top:6px;"><a href="' + r.foto_url + '" target="_blank"><img src="' + r.foto_url + '" style="width:64px; height:64px; object-fit:cover; border-radius:8px; border:1px solid #333;" alt="Imagen de la reservación"></a></div>' : '') + '</div>' +
       '<button class="estado" onclick="asignarMesa(' + r.id + ')">🪑 Mesa</button>' +
       (!MODO_PUBLICO ? '<button class="estado' + (r.estado === 'llego' ? ' ok' : '') + '" onclick="toggleEstado(' + r.id + ', \'' + r.estado + '\')">' + (r.estado === 'llego' ? '✅ Llegó' : '⏳ Pendiente') + '</button><button class="estado" onclick="editarRes(' + r.id + ')">✏️</button><button class="del" onclick="borrarRes(' + r.id + ')">✕</button>' : '') +
       '</div>').join('');
